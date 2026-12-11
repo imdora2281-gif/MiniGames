@@ -24,6 +24,16 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 @media(max-width:760px){.app{padding:17px 14px 34px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{border-radius:21px}.hero:after{right:-190px}.quick-stats{gap:7px}.quick-stat{padding:11px}.quick-stat b{font-size:18px}.quick-stat span{font-size:9px}}
 @media(max-width:390px){.grid{gap:9px}.game-card{padding:13px;min-height:150px}.game-name{font-size:14px}.game-desc{font-size:11px}.brand h1{font-size:19px}.pill{padding:7px 10px;font-size:11px}}
 @media(min-width:761px){.app{padding-top:28px}.hero{min-height:260px;display:flex;flex-direction:column;justify-content:center}}
+
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:#000c;backdrop-filter:blur(9px);display:none;align-items:center;justify-content:center;padding:18px}
+.modal-backdrop.open{display:flex}.profile-modal{width:min(100%,440px);background:#111;border:1px solid #484848;border-radius:22px;padding:22px;box-shadow:0 25px 100px #000d,0 0 35px #ffffff0b;animation:modalIn .18s ease-out}
+@keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.modal-head h2{margin:4px 0 0;font-size:23px}.modal-close{width:34px;height:34px;border-radius:10px;background:#222;border:1px solid #3a3a3a;color:#eee}
+.editor-label{display:block;color:#bdbdbd;font-size:12px;font-weight:700;margin:14px 0 8px;letter-spacing:.3px}.player-name-input{width:100%;height:46px;background:#080808;border:1px solid #444;border-radius:12px;padding:0 14px;color:#fff;font:inherit;outline:none}.player-name-input:focus{border-color:#eee;box-shadow:0 0 0 3px #ffffff12}.avatar-picker{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}.avatar-option{aspect-ratio:1;border-radius:14px;background:#202020;border:1px solid #383838;font-size:26px;display:grid;place-items:center;transition:.15s}.avatar-option:hover{border-color:#aaa;transform:translateY(-2px)}.avatar-option.selected{background:#eee;color:#080808;border-color:#fff;box-shadow:0 0 20px #ffffff30}.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}.editor-note{color:#777;font-size:11px;margin:14px 0 0;text-align:center}
+
+
+.avatar-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.photo-avatar-preview{width:104px;height:104px;margin:4px auto 12px;border-radius:26px;background:#eee;color:#080808;display:grid;place-items:center;font-size:48px;overflow:hidden;box-shadow:0 0 28px #ffffff18}.avatar-photo{width:100%;height:100%;object-fit:cover;display:block}.gallery-button{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid #666;background:#eee;color:#090909;border-radius:12px;font-weight:800;cursor:pointer}.gallery-button:hover{background:#fff;box-shadow:0 0 20px #ffffff22}.remove-photo-button{display:block;margin:9px auto 0;background:transparent;border:0;color:#999;font-size:12px;text-decoration:underline;cursor:pointer}.profile-avatar{overflow:hidden}.profile-avatar .avatar-photo{border-radius:inherit}
+
 </style>
 </head>
 <body>
@@ -63,6 +73,22 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
  <div id="gameArea"></div>
 </main>
 </div>
+
+<div class="modal-backdrop" id="profileEditor" aria-hidden="true" onclick="if(event.target===this)closeProfileEditor()">
+ <section class="profile-modal" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+  <div class="modal-head"><div><div class="profile-kicker">НАСТРОЙКИ ИГРОКА</div><h2 id="editorTitle">Твой профиль</h2></div><button class="modal-close" onclick="closeProfileEditor()" aria-label="Закрыть">✕</button></div>
+  <label class="editor-label" for="playerNameInput">Имя игрока</label>
+  <input id="playerNameInput" class="player-name-input" maxlength="18" placeholder="Например, PlayerOne" autocomplete="nickname">
+  <div class="editor-label">Фото профиля</div>
+  <div class="photo-avatar-preview" id="photoAvatarPreview">🎮</div>
+  <input id="avatarFileInput" class="avatar-file-input" type="file" accept="image/*" onchange="handleAvatarFile(event)">
+  <label class="gallery-button" for="avatarFileInput">▧ Выбрать из галереи</label>
+  <button type="button" class="remove-photo-button" onclick="removeCustomAvatar()">Убрать фото</button>
+  <div class="modal-actions"><button class="secondary" onclick="closeProfileEditor()">Отмена</button><button class="primary" onclick="saveProfileEditor()">Сохранить</button></div>
+  <p class="editor-note">Имя и аватар сохраняются только на этом устройстве.</p>
+ </section>
+</div>
+
 <script>
 const games=[
  ['tic','❌','Крестики-нолики','Сыграй против друга на одном телефоне.'],
@@ -118,10 +144,17 @@ const achievementDefs=[
 function levelInfo(xp){let level=Math.floor(xp/100)+1;let within=xp%100;let labels=['Новичок','Любитель','Игрок','Профи','Мастер'];return {level,within,title:labels[Math.min(level-1,labels.length-1)]||'Легенда'}}
 function recordGame(id){player.played++;player.xp+=10;if(!player.unique.includes(id))player.unique.push(id);let g=games.find(x=>x[0]===id);player.history.unshift({id,name:g?g[2]:id,at:Date.now()});player.history=player.history.slice(0,8);saveProfile();updateHeaderProfile()}
 function updateHeaderProfile(){let el=$('#headerPlayerName');if(el)el.textContent=player.name||'Игрок'}
-function renderProfile(){player=loadProfile();let lv=levelInfo(player.xp);$('#profileAvatar').textContent=player.avatar;$('#profileNameView').textContent=player.name;$('#profileLevel').textContent=`Уровень ${lv.level} · ${lv.title}`;$('#xpText').textContent=`${lv.within} / 100 XP`;$('#xpBar').style.width=lv.within+'%';$('#statPlayed').textContent=player.played;$('#statUnique').textContent=player.unique.length;$('#statXp').textContent=player.xp;
+function renderProfile(){player=loadProfile();let lv=levelInfo(player.xp);setAvatarDisplay($('#profileAvatar'),player.customAvatar,player.avatar);$('#profileNameView').textContent=player.name;$('#profileLevel').textContent=`Уровень ${lv.level} · ${lv.title}`;$('#xpText').textContent=`${lv.within} / 100 XP`;$('#xpBar').style.width=lv.within+'%';$('#statPlayed').textContent=player.played;$('#statUnique').textContent=player.unique.length;$('#statXp').textContent=player.xp;
 let unlocked=achievementDefs.filter(a=>a.test(player));$('#achievementCount').textContent=`${unlocked.length} / ${achievementDefs.length}`;$('#achievementList').innerHTML=achievementDefs.map(a=>`<div class="achievement ${a.test(player)?'unlocked':''}"><div class="achievement-icon">${a.icon}</div><div><b>${a.title} ${a.test(player)?'✓':''}</b><small>${a.desc}</small></div></div>`).join('');
 $('#activityList').innerHTML=player.history.length?player.history.map(h=>`<div class="activity-item"><span>${(games.find(g=>g[0]===h.id)||[])[1]||'🎮'} ${h.name}</span><small>${new Date(h.at).toLocaleDateString('ru-RU')}</small></div>`).join(''):'<div class="profile-empty">Здесь появятся игры, в которые ты запускал.</div>';updateHeaderProfile()}
-function editProfile(){let name=prompt('Как тебя называть?',player.name);if(name===null)return;name=name.trim().slice(0,18);if(!name)name='Игрок';let avatars=['🎮','👾','🚀','🐱','🦊','🐼','⚡','👑','🐸','🤖'];let chosen=prompt('Выбери номер аватара:\\n'+avatars.map((a,i)=>(i+1)+'. '+a).join('\\n'),String(Math.max(1,avatars.indexOf(player.avatar)+1)));player.name=name;let n=Number(chosen);if(Number.isInteger(n)&&n>=1&&n<=avatars.length)player.avatar=avatars[n-1];saveProfile();renderProfile()}
+let selectedCustomAvatar=player.customAvatar||null;
+function setAvatarDisplay(element,photo,emoji){if(!element)return;element.innerHTML='';if(photo){const img=document.createElement('img');img.src=photo;img.alt='Фото профиля';img.className='avatar-photo';element.appendChild(img)}else{element.textContent=emoji||'🎮'}}
+function editProfile(){selectedCustomAvatar=player.customAvatar||null;$('#playerNameInput').value=player.name||'Игрок';renderPhotoPreview();$('#profileEditor').classList.add('open');$('#profileEditor').setAttribute('aria-hidden','false');setTimeout(()=>$('#playerNameInput').focus(),80)}
+function renderPhotoPreview(){setAvatarDisplay($('#photoAvatarPreview'),selectedCustomAvatar,player.avatar)}
+function handleAvatarFile(event){const file=event.target.files&&event.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){alert('Выбери файл изображения.');return}if(file.size>12*1024*1024){alert('Выбери фото размером до 12 МБ.');event.target.value='';return}const reader=new FileReader();reader.onload=()=>{const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');const max=256;const scale=Math.min(1,max/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);selectedCustomAvatar=canvas.toDataURL('image/jpeg',0.82);renderPhotoPreview()};image.onerror=()=>alert('Не удалось открыть это изображение.');image.src=reader.result};reader.readAsDataURL(file)}
+function removeCustomAvatar(){selectedCustomAvatar=null;$('#avatarFileInput').value='';renderPhotoPreview()}
+function closeProfileEditor(){$('#profileEditor').classList.remove('open');$('#profileEditor').setAttribute('aria-hidden','true')}
+function saveProfileEditor(){let name=$('#playerNameInput').value.trim().slice(0,18);if(!name){$('#playerNameInput').focus();$('#playerNameInput').style.borderColor='#ff7777';return}player.name=name;player.customAvatar=selectedCustomAvatar;saveProfile();closeProfileEditor();renderProfile()}
 function resetProfile(){if(!confirm('Сбросить имя, опыт, достижения и историю?'))return;player={...defaultProfile,unique:[],history:[],created:Date.now()};saveProfile();renderProfile()}
 updateHeaderProfile();
 
